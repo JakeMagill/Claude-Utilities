@@ -1,0 +1,13 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "plugin-marketplace",
+  "owner": {
+    "name": "Curtis Tarr"
+  },
+  "metadata": {
+    "description": "Claude Code plugins maintained by Curtis Tarr.",
+    "version": "0.1.0",
+    "pluginRoot": "./plugins"
+  },
+  "plugins": []
+}
