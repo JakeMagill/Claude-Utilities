@@ -9,5 +9,12 @@
     "version": "0.1.0",
     "pluginRoot": "./plugins"
   },
-  "plugins": []
+  "plugins": [
+    {
+      "name": "message-bubbles",
+      "description": "Draws the person's own prompts as right-aligned bubbles, as a messaging app shows sent messages",
+      "source": "./plugins/message-bubbles",
+      "category": "productivity"
+    }
+  ]
 }
