@@ -15,6 +15,12 @@
       "description": "Draws the person's own prompts as right-aligned bubbles, as a messaging app shows sent messages",
       "source": "./plugins/message-bubbles",
       "category": "productivity"
+    },
+    {
+      "name": "readable-replies",
+      "description": "Draws headings, tables, code blocks, callouts and list labels in Claude's replies with colour, weight and aligned columns in the terminal",
+      "source": "./plugins/readable-replies",
+      "category": "productivity"
     }
   ]
 }
