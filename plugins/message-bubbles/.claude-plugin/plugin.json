@@ -1,1 +1,9 @@
-{ "name": "message-bubbles", "version": "0.1.0", "description": "Draws the person's own prompts as right-aligned bubbles, as a messaging app shows sent messages" }
+{
+  "name": "message-bubbles",
+  "version": "0.1.0",
+  "description": "Draws the person's own prompts as right-aligned bubbles, as a messaging app shows sent messages",
+  "author": {
+    "name": "Curtis Tarr"
+  },
+  "license": "MIT"
+}

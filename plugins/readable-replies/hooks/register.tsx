@@ -106,7 +106,8 @@ export const register: Register = on => {
     await update($, modeAtom, () => mode)
 
     return result
-  })
+    // This hook only reads the new theme, so a failure here never blocks the change.
+  }).catch(($, e, next) => next(e))
 
   on('command.run', { command: COMMAND }, async ($, e) => {
     const current = await read($, settingsAtom)
@@ -124,7 +125,7 @@ export const register: Register = on => {
     await $.store.set(STORE_KEY, changed)
 
     return { text: describe(changed), isTextDisplayOnly: true }
-  })
+  }).catch(() => ({ text: `/${COMMAND} failed, and the settings are unchanged.`, isTextDisplayOnly: true as const }))
 
   on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
     const call = e.props
