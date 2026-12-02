@@ -167,7 +167,7 @@ export const register: Register = on => {
 
     const mode = await read($, modeAtom)
     const colors = PALETTES[settings.palette as ReplyPalette][mode]
-    const { Box, Text, Markdown, Code } = $.ui.resolve(e)
+    const { Box, Text, Markdown, Code, Button } = $.ui.resolve(e)
     const available = Math.max(20, (e.viewport?.columns ?? FALLBACK_COLUMNS) - GUTTER)
 
     const styled = (runs: Run[]) =>
@@ -258,13 +258,24 @@ export const register: Register = on => {
       )
     }
 
-    const code = (block: Extract<Block, { kind: 'code' }>) => (
+    // `index` is the block's place in the reply: it gives each code block's
+    // Copy button its own key, which is how a press finds the button again.
+    const code = (block: Extract<Block, { kind: 'code' }>, index: number) => (
       <Box flexDirection="column" borderStyle="round" borderColor={colors.codeFrame} paddingX={1}>
-        {block.language !== '' && (
-          <Box justifyContent="flex-end">
-            <Text color={colors.codeFrame}>{block.language}</Text>
-          </Box>
-        )}
+        <Box justifyContent="flex-end" columnGap={COLUMN_GAP}>
+          {block.language !== '' && <Text color={colors.codeFrame}>{block.language}</Text>}
+          <Button
+            key={`copy-code:${index}`}
+            label="Copy"
+            plain
+            dimColor
+            onPress={async press => {
+              const { isCopied } = await $.ui.copy({ text: block.source, surface: press.surface })
+
+              $.ui.toast(isCopied ? 'Code block copied' : 'The code block was not copied')
+            }}
+          />
+        </Box>
         <Code source={block.source === '' ? ' ' : block.source} language={block.language === '' ? undefined : block.language} />
       </Box>
     )
@@ -314,14 +325,14 @@ export const register: Register = on => {
           <Text>{e.props.isFirstOfReply ? '⏺' : ' '}</Text>
         </Box>
         <Box flexDirection="column" rowGap={1} flexGrow={1} flexShrink={1}>
-          {blocks.map(block => {
+          {blocks.map((block, index) => {
             switch (block.kind) {
               case 'heading':
                 return heading(block)
               case 'table':
                 return table(block)
               case 'code':
-                return code(block)
+                return code(block, index)
               case 'callout':
                 return callout(block)
               case 'list':

@@ -1,6 +1,6 @@
 {
   "name": "readable-replies",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Draws headings, tables, code blocks, callouts and list labels in Claude's replies with colour, weight and aligned columns in the terminal",
   "types": "./types/index.d.ts",
   "author": {

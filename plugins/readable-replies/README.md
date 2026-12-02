@@ -10,12 +10,16 @@ Draws parts of Claude's replies with colour, weight and aligned columns in the C
 | Level 2 heading | Bold, coloured and underlined |
 | Level 3 and lower headings | Bold and coloured |
 | Table | A tinted header row with a rule under it, aligned columns and wrapped cells |
-| Code block | A border, with the language name at the top right |
+| Code block | A border, with the language name and a Copy button at the top right |
 | Callout | A quote that starts with Note, Tip, Warning or a similar word gets a coloured frame and label |
 | List label | A bold label ending in a colon at the start of a list item is coloured |
 | Tool call | A finished call is one dim line |
 
 Paragraphs, plain lists, ordinary quotes and replies with none of these elements keep the standard drawing. So do lists that contain links or code blocks, and tables too wide for the terminal.
+
+## Copying a code block
+
+Each code block has a Copy button at its top right. A click on it puts the block's source on the clipboard, without the border or the language name. A notice says whether the copy worked.
 
 ## Install
 

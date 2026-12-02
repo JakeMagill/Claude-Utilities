@@ -147,6 +147,34 @@ test('each kind of block is drawn by the mod on the terminal', async ($, on) => 
   await ui.unmount()
 })
 
+test('the Copy button of a code block puts its source on the clipboard', async ($, on) => {
+  const copied: string[] = []
+  const toasts: string[] = []
+
+  on('ui.render', () => ENGINE as never)
+  on('ui.copy', (_, e) => {
+    copied.push((e as { text: string }).text)
+
+    return { value: { isCopied: true } } as never
+  })
+  on('ui.toast', (_, e) => {
+    toasts.push((e as { text: string }).text)
+
+    return { value: undefined } as never
+  })
+
+  const ui = await $.ui.mount({ ...message('Run this:\n\n```sh\nls -la\ncat a.txt\n```\n\n```\nsecond\n```'), surface: 'terminal' } as never)
+
+  // The fence at block 1 follows the paragraph at block 0.
+  expect(await ui.find({ type: 'Button', key: 'copy-code:1' })).toBeTruthy()
+  await ui.press({ key: 'copy-code:2' })
+  await ui.press({ key: 'copy-code:1' })
+
+  expect(copied).toEqual(['second', 'ls -la\ncat a.txt'])
+  expect(toasts).toEqual(['Code block copied', 'Code block copied'])
+  await ui.unmount()
+})
+
 test('a reply with nothing the mod draws keeps the engine row', async ($, on) => {
   on('ui.render', () => ENGINE as never)
   const ui = await $.ui.mount({ ...message('Plain words and a list:\n\n- one\n- two'), surface: 'terminal' } as never)
