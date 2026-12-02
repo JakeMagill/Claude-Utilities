@@ -1,4 +1,4 @@
-# plugin-marketplace
+# Curtis' Plugin Marketplace
 
 A Claude Code plugin marketplace.
 
@@ -8,7 +8,7 @@ Add the marketplace, then install a plugin from it:
 
 ```
 /plugin marketplace add <owner>/plugin-marketplace
-/plugin install <plugin-name>@plugin-marketplace
+/plugin install <plugin-name>@curtis-plugin-marketplace
 ```
 
 To test a local checkout, pass the directory path instead:

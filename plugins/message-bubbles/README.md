@@ -10,7 +10,7 @@ Only prompts you typed, or sent from a phone or the web, are drawn as bubbles. T
 
 ```
 /plugin marketplace add <owner>/plugin-marketplace
-/plugin install message-bubbles@plugin-marketplace
+/plugin install message-bubbles@curtis-plugin-marketplace
 ```
 
 ## Development

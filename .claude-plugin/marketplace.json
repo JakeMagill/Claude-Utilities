@@ -1,6 +1,6 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
-  "name": "plugin-marketplace",
+  "name": "curtis-plugin-marketplace",
   "owner": {
     "name": "Curtis Tarr"
   },

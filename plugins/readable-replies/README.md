@@ -21,7 +21,7 @@ Paragraphs, plain lists, ordinary quotes and replies with none of these elements
 
 ```
 /plugin marketplace add <owner>/plugin-marketplace
-/plugin install readable-replies@plugin-marketplace
+/plugin install readable-replies@curtis-plugin-marketplace
 ```
 
 ## Settings
