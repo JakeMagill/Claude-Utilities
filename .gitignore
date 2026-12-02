@@ -1,3 +1,4 @@
 .DS_Store
+.idea
 # Type files that Claude Code writes when it loads a plugin
 plugins/*/.claude-plugin/types/
