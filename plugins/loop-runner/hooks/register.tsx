@@ -51,6 +51,44 @@ export function parseDuration(text: string | undefined): number {
   return Number(match[1]) * (unit === 's' ? 1_000 : unit === 'h' ? 3_600_000 : 60_000)
 }
 
+/** "17:30", "5pm" or "5:30pm" as hours and minutes on a 24-hour clock. */
+export function parseClock(text: string | undefined) {
+  const match = /^\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*$/i.exec(text ?? '')
+  if (!match) return undefined
+  let hours = Number(match[1])
+  const minutes = Number(match[2] ?? '0')
+  const half = match[3]?.toLowerCase()
+  if (!half && match[2] === undefined) return undefined
+  if (half) {
+    if (hours < 1 || hours > 12) return undefined
+    hours = (hours % 12) + (half === 'pm' ? 12 : 0)
+  }
+  if (hours > 23 || minutes > 59) return undefined
+
+  return { hours, minutes }
+}
+
+/**
+ * When a loop started at `now` stops starting runs: the sooner of its `until`
+ * (today, or tomorrow once that time has passed) and its `for`.
+ */
+export function endTime(def: Pick<LoopDef, 'until' | 'forMs'>, now: number) {
+  const ends: number[] = []
+  if (def.forMs) ends.push(now + def.forMs)
+  const clock = parseClock(def.until)
+  if (clock) {
+    const at = new Date(now)
+    at.setHours(clock.hours, clock.minutes, 0, 0)
+    if (at.getTime() <= now) at.setDate(at.getDate() + 1)
+    ends.push(at.getTime())
+  }
+
+  return ends.length > 0 ? Math.min(...ends) : undefined
+}
+
+const timeOf = (ms: number) =>
+  new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+
 /** Splits `---` frontmatter of `key: value` lines from the body. */
 export function parseLoopFile(
   id: string,
@@ -78,6 +116,8 @@ export function parseLoopFile(
     description: fields.description ?? '',
     everyMs: parseDuration(fields.every),
     times: Number.isFinite(times) && times > 0 ? times : DEFAULT_TIMES,
+    until: parseClock(fields.until) ? fields.until : undefined,
+    forMs: parseDuration(fields.for) || undefined,
     agent: fields.agent || undefined,
     model: fields.model || undefined,
     prompt: body.trim(),
@@ -204,7 +244,8 @@ async function startLoop($: Engine, loopId: string): Promise<string> {
     return `${def.name} is already going.`
   }
   timers.get(loopId)?.cancel()
-  const run: LoopRun = { loopId, status: 'running', iteration: 1, times: def.times }
+  const endsAt = endTime(def, await $.clock.now())
+  const run: LoopRun = { loopId, status: 'running', iteration: 1, times: def.times, endsAt }
   await update($, runs, all => ({ ...all, [loopId]: run }))
   await spawnRun($, def, run)
 
@@ -250,6 +291,10 @@ async function runNext($: Engine, loopId: string) {
   const def = (await refresh($)).find(one => one.id === loopId)
   if (!def) {
     await setRun($, loopId, r => ({ ...r, status: 'failed', note: 'its file is gone' }))
+    return
+  }
+  if (run.endsAt !== undefined && (await $.clock.now()) >= run.endsAt) {
+    await setRun($, loopId, r => ({ ...r, status: 'done', nextAt: undefined, note: 'reached its end time' }))
     return
   }
   const next: LoopRun = { ...run, iteration: run.iteration + 1, status: 'running' }
@@ -321,8 +366,12 @@ export const register: Register = on => {
           const def = (await read($, loops)).find(one => one.id === run.loopId)
           const now = await $.clock.now()
           const nextAt = now + (def?.everyMs ?? 0)
-          change = { status: 'waiting', nextAt }
-          arm($, run.loopId, nextAt, now)
+          if (run.endsAt !== undefined && nextAt >= run.endsAt) {
+            change = { status: 'done', note: 'reached its end time' }
+          } else {
+            change = { status: 'waiting', nextAt }
+            arm($, run.loopId, nextAt, now)
+          }
         }
         await setRun($, run.loopId, r => ({
           ...r,
@@ -391,7 +440,7 @@ export const register: Register = on => {
               {def.description !== '' && <Text dimColor>{cut(def.description)}</Text>}
               <Text dimColor>
                 {cut(
-                  `${every} · up to ${def.times} runs · ${def.scope === 'user' ? '~/.claude/loops/' : ''}${def.id}.md`,
+                  `${every} · up to ${def.times} runs${limitOf(def)} · ${def.scope === 'user' ? '~/.claude/loops/' : ''}${def.id}.md`,
                 )}
               </Text>
               {run && <Text color={colorOf(run)}>{cut(statusLine(run))}</Text>}
@@ -424,6 +473,13 @@ export const register: Register = on => {
   })
 }
 
+/** The loop's end-time settings as the pane shows them. */
+function limitOf(def: LoopDef): string {
+  const parts = [def.until && `until ${def.until}`, def.forMs && `for ${formatMs(def.forMs)}`]
+
+  return parts.filter(Boolean).map(part => ` · ${part}`).join('')
+}
+
 function formatMs(ms: number): string {
   if (ms % 3_600_000 === 0) return `${ms / 3_600_000}h`
   if (ms % 60_000 === 0) return `${ms / 60_000}m`
@@ -433,12 +489,13 @@ function formatMs(ms: number): string {
 
 function statusLine(run: LoopRun): string {
   const count = `${run.iteration}/${run.times}`
+  const ends = run.endsAt !== undefined ? ` · ends at ${timeOf(run.endsAt)}` : ''
   switch (run.status) {
     case 'running':
-      return `● running run ${count}`
+      return `● running run ${count}${ends}`
     case 'waiting': {
-      const at = run.nextAt ? new Date(run.nextAt).toLocaleTimeString() : 'soon'
-      return `◌ run ${count} finished, next at ${at}`
+      const at = run.nextAt ? timeOf(run.nextAt) : 'soon'
+      return `◌ run ${count} finished, next at ${at}${ends}`
     }
     case 'done':
       return `✓ done after ${run.iteration} run(s): ${run.note ?? ''}`

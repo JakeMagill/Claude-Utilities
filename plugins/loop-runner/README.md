@@ -21,6 +21,8 @@ name: Fix failing tests
 description: Fixes one failing test per run
 every: 5m        # wait between runs: 30s, 5m, 2h (a bare number means minutes). Default: none
 times: 10        # most runs before it stops by itself. Default: 5
+until: 17:30     # optional: stop at this time of day (17:30 or 5:30pm); tomorrow if already past
+for: 2h          # optional: stop this long after you press Start
 agent: general-purpose   # optional: which agent type runs it
 model: sonnet            # optional: which model
 ---
@@ -28,6 +30,8 @@ Run the test suite. Pick one failing test, find the cause and fix it.
 ```
 
 Everything below the frontmatter is the prompt. Each run is also told which run it is, gets the previous run's report, and is asked to end with the line `LOOP DONE` when nothing is left to do.
+
+A loop stops at whichever comes first: its `times`, its `until` or `for`, or `LOOP DONE`. At the end time a run that is already going finishes normally, and no new run starts after it.
 
 ## Using it
 

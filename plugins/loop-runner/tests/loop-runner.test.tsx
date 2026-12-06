@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { parseDuration, parseLoopFile } from '../hooks/register'
+import { endTime, parseClock, parseDuration, parseLoopFile } from '../hooks/register'
 
 const PANE = {
   plugin: 'loop-runner',
@@ -74,6 +74,8 @@ test('a loop file is read: frontmatter, durations and defaults', () => {
     description: 'Fixes one failing test a run',
     everyMs: 1_000,
     times: 3,
+    until: undefined,
+    forMs: undefined,
     agent: undefined,
     model: undefined,
     prompt: 'Find one failing test and fix it.',
@@ -119,4 +121,25 @@ test('your own loops in ~/.claude/loops are listed beside the project ones', asy
   expect(await ui.find({ type: 'Text', text: /^Fix tests$/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /My fix tests/ })).toBeUndefined()
   await ui.unmount()
+})
+
+test('an end time: until a clock time, or for a while after Start', () => {
+  expect(parseClock('17:30')).toEqual({ hours: 17, minutes: 30 })
+  expect(parseClock('5pm')).toEqual({ hours: 17, minutes: 0 })
+  expect(parseClock('12am')).toEqual({ hours: 0, minutes: 0 })
+  expect(parseClock('17')).toBeUndefined()
+  expect(parseClock('25:00')).toBeUndefined()
+
+  const def = parseLoopFile('t', '/t.md', '---\nuntil: 5:30pm\nfor: 2h\n---\nGo.')
+  expect(def.until).toBe('5:30pm')
+  expect(def.forMs).toBe(7_200_000)
+  expect(parseLoopFile('t', '/t.md', '---\nuntil: whenever\n---\nGo.').until).toBeUndefined()
+
+  const at = (h: number, m: number, day = 6) => new Date(2026, 11, day, h, m).getTime()
+  // Started at 9:00: 17:30 is today, and `for: 2h` (11:00) comes sooner.
+  expect(endTime({ until: '17:30' }, at(9, 0))).toBe(at(17, 30))
+  expect(endTime({ until: '17:30', forMs: 7_200_000 }, at(9, 0))).toBe(at(11, 0))
+  // Started at 18:00: 17:30 has passed, so it means tomorrow.
+  expect(endTime({ until: '17:30' }, at(18, 0))).toBe(at(17, 30, 7))
+  expect(endTime({}, at(9, 0))).toBeUndefined()
 })

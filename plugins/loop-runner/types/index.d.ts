@@ -12,6 +12,10 @@ export type LoopDef = {
   everyMs: number
   /** The most runs before the loop stops by itself. */
   times: number
+  /** A clock time to stop at, as written: `17:30`, `5pm`, `5:30pm`. */
+  until?: string
+  /** How long after Start to stop, in milliseconds. */
+  forMs?: number
   agent?: string
   model?: string
   prompt: string
@@ -27,6 +31,8 @@ export type LoopRun = {
   iteration: number
   times: number
   agentId?: string
+  /** When the loop stops starting runs, from `until` or `for`; absent: no end time. */
+  endsAt?: number
   /** When the next run starts, while `waiting`. */
   nextAt?: number
   lastReport?: string
