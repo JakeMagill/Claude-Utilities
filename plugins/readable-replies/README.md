@@ -24,7 +24,7 @@ Each code block has a Copy button at its top right. A click on it puts the block
 ## Install
 
 ```
-/plugin marketplace add curtistarr/plugin-marketplace
+/plugin marketplace add JakeMagill/plugin-marketplace
 /plugin install readable-replies@curtis-plugin-marketplace
 ```
 

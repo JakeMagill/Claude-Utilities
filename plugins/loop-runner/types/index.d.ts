@@ -1,0 +1,41 @@
+/** One loop, read from a `.claude/loops/<id>.md` file. */
+export type LoopDef = {
+  id: string
+  file: string
+  name: string
+  description: string
+  /** Milliseconds to wait between one run ending and the next starting. */
+  everyMs: number
+  /** The most runs before the loop stops by itself. */
+  times: number
+  agent?: string
+  model?: string
+  prompt: string
+}
+
+export type LoopStatus = 'running' | 'waiting' | 'done' | 'stopped' | 'failed'
+
+/** Where one started loop stands. */
+export type LoopRun = {
+  loopId: string
+  status: LoopStatus
+  /** The run in progress, or the last one, counted from 1. */
+  iteration: number
+  times: number
+  agentId?: string
+  /** When the next run starts, while `waiting`. */
+  nextAt?: number
+  lastReport?: string
+  note?: string
+}
+
+declare module 'claude-code' {
+  interface PluginState {
+    'loop-runner': {
+      loops: Shaped<LoopDef[]>
+      runs: Shaped<Record<string, LoopRun>>
+      /** The last thing a button did, or why it failed, shown at the top of the pane. */
+      notice: { text: string; isError: boolean } | null
+    }
+  }
+}

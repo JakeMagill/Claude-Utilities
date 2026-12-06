@@ -1,4 +1,4 @@
-# Curtis' Plugin Marketplace
+# Jake's Plugin Marketplace
 
 My personal Claude Code plugin marketplace.
 
@@ -7,15 +7,17 @@ My personal Claude Code plugin marketplace.
 Add the marketplace, then install the plugins you want:
 
 ```
-/plugin marketplace add curtistarr/plugin-marketplace
+/plugin marketplace add JakeMagill/plugin-marketplace
 /plugin install message-bubbles@curtis-plugin-marketplace
 /plugin install readable-replies@curtis-plugin-marketplace
+/plugin install loop-runner@curtis-plugin-marketplace
 ```
 
 | | Plugin | What it does |
 | :---: | --- | --- |
 | <img src="plugins/message-bubbles/.claude-plugin/icon.png" width="48" alt="message-bubbles icon"> | [message-bubbles](plugins/message-bubbles) | Draws your own prompts as right-aligned bubbles with a "You" label. |
 | <img src="plugins/readable-replies/.claude-plugin/icon.png" width="48" alt="readable-replies icon"> | [readable-replies](plugins/readable-replies) | Draws headings, tables, code blocks, callouts and list labels in Claude's replies with colour, weight and aligned columns. Adds a Copy button to code blocks and a `/readable` command for settings. |
+| <img src="plugins/loop-runner/.claude-plugin/icon.png" width="48" alt="loop-runner icon"> | [loop-runner](plugins/loop-runner) | A **Loops** pane: define repeatable agent loops in `.claude/loops/*.md`, then start, watch and stop them against the current project. |
 
 To test a local checkout, pass the directory path instead:
 

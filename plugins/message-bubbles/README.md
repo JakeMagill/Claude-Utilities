@@ -9,7 +9,7 @@ Only prompts you typed, or sent from a phone or the web, are drawn as bubbles. T
 ## Install
 
 ```
-/plugin marketplace add curtistarr/plugin-marketplace
+/plugin marketplace add JakeMagill/plugin-marketplace
 /plugin install message-bubbles@curtis-plugin-marketplace
 ```
 

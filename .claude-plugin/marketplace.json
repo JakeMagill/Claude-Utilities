@@ -1,11 +1,11 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
-  "name": "curtis-plugin-marketplace",
+  "name": "jake-plugin-marketplace",
   "owner": {
-    "name": "Curtis Tarr"
+    "name": "Jake Magill"
   },
   "metadata": {
-    "description": "Claude Code plugins maintained by Curtis Tarr.",
+    "description": "Claude Code plugins maintained by Jake Magill, originally forked from plugin-marketplace by Curtis Tarr.",
     "version": "0.1.0",
     "pluginRoot": "./plugins"
   },
@@ -20,6 +20,12 @@
       "name": "readable-replies",
       "description": "Draws headings, tables, code blocks, callouts and list labels in Claude's replies with colour, weight and aligned columns in the terminal",
       "source": "./plugins/readable-replies",
+      "category": "productivity"
+    },
+    {
+      "name": "loop-runner",
+      "description": "A Loops pane: define repeatable agent loops in .claude/loops/*.md and start one against the current project",
+      "source": "./plugins/loop-runner",
       "category": "productivity"
     }
   ]
