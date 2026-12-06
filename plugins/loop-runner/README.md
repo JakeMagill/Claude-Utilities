@@ -6,7 +6,14 @@ Each run is an ordinary background agent, so it shows in the agent list under th
 
 ## Defining a loop
 
-Put one markdown file per loop in `.claude/loops/` in your project:
+Put one markdown file per loop in either folder:
+
+| Folder | Use it for |
+| --- | --- |
+| `.claude/loops/` in your project | Loops for that project only |
+| `~/.claude/loops/` in your home folder | Your own loops, listed in every project |
+
+Whichever folder it comes from, a loop always runs against the project you have open. When both folders hold a file with the same name, the project's one is used.
 
 ```markdown
 ---
@@ -27,7 +34,7 @@ Everything below the frontmatter is the prompt. Each run is also told which run 
 | | |
 | --- | --- |
 | `/loops` | Open the Loops pane |
-| `/loops start <name>` | Start the loop in `.claude/loops/<name>.md` |
+| `/loops start <name>` | Start the loop in `<name>.md`, from either folder |
 | `/loops stop <name>` | Stop it. A run already in progress finishes, and no new run starts |
 
 In the pane: **Start** / **Stop** for each loop, **View agent** to open the transcript of the run in progress, and **Refresh** after you add or edit a file. A file is read again before each run, so you can change it while the loop runs.

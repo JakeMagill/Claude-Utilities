@@ -1,6 +1,6 @@
 {
   "name": "loop-runner",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A Loops pane: define repeatable agent loops in .claude/loops/*.md and start one against the current project",
   "author": {
     "name": "Jake Magill"

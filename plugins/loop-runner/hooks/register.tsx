@@ -1,11 +1,13 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface as Engine, Register, Timer } from 'claude-code'
 
-import type { LoopDef, LoopRun } from '../types'
+import type { LoopDef, LoopRun, LoopScope } from '../types'
 
 const PANE = 'loops'
 const TITLE = 'Loops'
 const LOOP_DIR = '.claude/loops'
+/** Shown for the folder of loops that are yours in every project. */
+const USER_LOOP_DIR = '~/.claude/loops'
 /** The line an agent ends its report with when there is nothing left to do. */
 const DONE_MARK = 'LOOP DONE'
 const DEFAULT_TIMES = 5
@@ -13,7 +15,7 @@ const DEFAULT_TIMES = 5
 // Change a tag when that value's fields change: it declines what an earlier
 // version stored, which outlives a reload.
 const loops = atom({ plugin: 'loop-runner', key: 'loops' } as const, [], {
-  shape: 'loops-1',
+  shape: 'loops-2',
 })
 const runs = atom({ plugin: 'loop-runner', key: 'runs' } as const, {}, {
   shape: 'runs-1',
@@ -50,7 +52,12 @@ export function parseDuration(text: string | undefined): number {
 }
 
 /** Splits `---` frontmatter of `key: value` lines from the body. */
-export function parseLoopFile(id: string, file: string, text: string): LoopDef {
+export function parseLoopFile(
+  id: string,
+  file: string,
+  text: string,
+  scope: LoopScope = 'project',
+): LoopDef {
   const fields: Record<string, string> = {}
   let body = text
   const front = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text)
@@ -66,6 +73,7 @@ export function parseLoopFile(id: string, file: string, text: string): LoopDef {
   return {
     id,
     file,
+    scope,
     name: fields.name || id,
     description: fields.description ?? '',
     everyMs: parseDuration(fields.every),
@@ -76,18 +84,39 @@ export function parseLoopFile(id: string, file: string, text: string): LoopDef {
   }
 }
 
-async function scanLoops($: Engine): Promise<LoopDef[]> {
-  const root = await $.session.root()
-  const dir = `${root}/${LOOP_DIR}`
+/** Your own loops folder, `~/.claude/loops`, or none where no home folder is known. */
+async function userLoopDir($: Engine): Promise<string | undefined> {
+  const home = await Promise.all([$.env.get('HOME'), $.env.get('USERPROFILE')])
+    .then(([unix, windows]) => unix ?? windows)
+    .catch(() => undefined)
+
+  return home ? `${home.replace(/[\\/]+$/, '')}/.claude/loops` : undefined
+}
+
+async function scanDir($: Engine, dir: string, scope: LoopScope): Promise<LoopDef[]> {
   if (!(await $.fs.exists(dir))) return []
-  const entries = await $.fs.list(dir)
   const found: LoopDef[] = []
-  for (const entry of entries) {
+  for (const entry of await $.fs.list(dir)) {
     if (entry.kind !== 'file' || !entry.name.endsWith('.md')) continue
     const file = `${dir}/${entry.name}`
-    const text = await $.fs.read(file)
-    found.push(parseLoopFile(entry.name.slice(0, -3), file, text))
+    found.push(parseLoopFile(entry.name.slice(0, -3), file, await $.fs.read(file), scope))
   }
+
+  return found
+}
+
+/**
+ * The project's loops and your own. A project loop with the same file name as
+ * one of yours is the one used, so a project can override a loop of yours.
+ */
+async function scanLoops($: Engine): Promise<LoopDef[]> {
+  const projectDir = `${await $.session.root()}/${LOOP_DIR}`
+  const userDir = await userLoopDir($)
+  const project = await scanDir($, projectDir, 'project')
+  const user =
+    userDir && userDir !== projectDir ? await scanDir($, userDir, 'user') : []
+  const ids = new Set(project.map(one => one.id))
+  const found = [...project, ...user.filter(one => !ids.has(one.id))]
 
   return found.sort((a, b) => a.name.localeCompare(b.name))
 }
@@ -168,7 +197,7 @@ async function spawnRun($: Engine, def: LoopDef, run: LoopRun) {
 
 async function startLoop($: Engine, loopId: string): Promise<string> {
   const def = (await refresh($)).find(one => one.id === loopId)
-  if (!def) return `No loop named "${loopId}" in ${LOOP_DIR}.`
+  if (!def) return `No loop named "${loopId}" in ${LOOP_DIR} or ${USER_LOOP_DIR}.`
   if (!def.prompt) return `${def.file} has no prompt under its frontmatter.`
   const current = (await read($, runs))[loopId]
   if (current && (current.status === 'running' || current.status === 'waiting')) {
@@ -326,13 +355,14 @@ export const register: Register = on => {
     const rescan = () =>
       act($, 'Refreshing', async () => {
         const found = await refresh($)
-        return `Found ${found.length} loop file(s) in ${await $.session.root()}/${LOOP_DIR}`
+        const mine = found.filter(one => one.scope === 'user').length
+        return `Found ${found.length - mine} project loop(s) and ${mine} of yours`
       })
 
     return (
       <Box flexDirection="column">
         <Box flexDirection="row">
-          <Text dimColor>{cut(`From ${LOOP_DIR}/*.md  `)}</Text>
+          <Text dimColor>{cut(`From ${LOOP_DIR} and ${USER_LOOP_DIR}  `)}</Text>
           <Button key="refresh" onPress={rescan}>
             Refresh
           </Button>
@@ -341,7 +371,10 @@ export const register: Register = on => {
         {list.length === 0 && (
           <Box flexDirection="column" marginTop={1}>
             <Text>No loops yet.</Text>
-            <Text dimColor>Add a markdown file to {LOOP_DIR}/ to define one.</Text>
+            <Text dimColor>
+              Add a markdown file to {LOOP_DIR}/ (this project) or {USER_LOOP_DIR}/ (every
+              project) to define one.
+            </Text>
             <Button key="example" onPress={createExample}>
               Create an example loop
             </Button>
@@ -356,7 +389,11 @@ export const register: Register = on => {
             <Box key={def.id} flexDirection="column" marginTop={1}>
               <Text bold>{cut(def.name)}</Text>
               {def.description !== '' && <Text dimColor>{cut(def.description)}</Text>}
-              <Text dimColor>{cut(`${every} · up to ${def.times} runs · ${def.id}.md`)}</Text>
+              <Text dimColor>
+                {cut(
+                  `${every} · up to ${def.times} runs · ${def.scope === 'user' ? '~/.claude/loops/' : ''}${def.id}.md`,
+                )}
+              </Text>
               {run && <Text color={colorOf(run)}>{cut(statusLine(run))}</Text>}
               {run?.lastReport && !isGoing && (
                 <Text dimColor>{cut(`last: ${run.lastReport.replace(/\s+/g, ' ')}`)}</Text>

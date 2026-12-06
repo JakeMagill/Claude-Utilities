@@ -69,6 +69,7 @@ test('a loop file is read: frontmatter, durations and defaults', () => {
   expect(def).toEqual({
     id: 'fix-tests',
     file: '/proj/.claude/loops/fix-tests.md',
+    scope: 'project',
     name: 'Fix tests',
     description: 'Fixes one failing test a run',
     everyMs: 1_000,
@@ -85,4 +86,37 @@ test('a loop file is read: frontmatter, durations and defaults', () => {
   expect(parseDuration('2h')).toBe(7_200_000)
   expect(parseDuration('5')).toBe(300_000)
   expect(parseDuration('soon')).toBe(0)
+})
+
+test('your own loops in ~/.claude/loops are listed beside the project ones', async ($, on) => {
+  mock.clock(on)
+  mock.env(on, { HOME: '/home/me' })
+  const files: Record<string, Record<string, string>> = {
+    '/proj/.claude/loops': { 'fix-tests.md': LOOP },
+    '/home/me/.claude/loops': {
+      'fix-tests.md': '---\nname: My fix tests\n---\nShadowed by the project.',
+      'review.md': '---\nname: Review\n---\nReview the latest changes.',
+    },
+  }
+  const dirOf = (path: string) => path.slice(0, path.lastIndexOf('/'))
+  const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
+  on('command.register', () => ({ value: { command: 'loops' } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.root', () => ({ value: '/proj' }))
+  on('fs.exists', (_, e) => ({ value: e.path in files }))
+  on('fs.list', (_, e) => ({
+    value: Object.keys(files[e.path ?? ''] ?? {}).map(name => ({
+      name, kind: 'file', size: 1, mtimeMs: 0, isLink: false,
+    })),
+  }))
+  on('fs.read', (_, e) => ({ value: files[dirOf(e.path)]?.[nameOf(e.path)] ?? '' }))
+  await $.session.start({ cwd: '/proj', surface: 'terminal', isInteractive: true })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /^Review$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /~\/\.claude\/loops\/review\.md/ })).toBeTruthy()
+  // The project's fix-tests.md wins over yours of the same name.
+  expect(await ui.find({ type: 'Text', text: /^Fix tests$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /My fix tests/ })).toBeUndefined()
+  await ui.unmount()
 })

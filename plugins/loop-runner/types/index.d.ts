@@ -1,7 +1,11 @@
+/** Where a loop file lives: this project's `.claude/loops`, or your own `~/.claude/loops`. */
+export type LoopScope = 'project' | 'user'
+
 /** One loop, read from a `.claude/loops/<id>.md` file. */
 export type LoopDef = {
   id: string
   file: string
+  scope: LoopScope
   name: string
   description: string
   /** Milliseconds to wait between one run ending and the next starting. */
