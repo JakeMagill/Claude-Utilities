@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { endTime, parseClock, parseDuration, parseLoopFile } from '../hooks/register'
+import { attentionIn, endTime, parseClock, parseDuration, parseLoopFile } from '../hooks/register'
 
 const PANE = {
   plugin: 'loop-runner',
@@ -27,9 +27,12 @@ Find one failing test and fix it.
 `
 
 /** A project with one loop file, and an engine that records each spawn. */
-function project(on: On, spawned: string[]) {
+function project(on: On, spawned: string[], opened: string[] = []) {
   on('command.register', () => ({ value: { command: 'loops' } }))
-  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.open', (_, e) => {
+    opened.push(e.id)
+    return { value: { isPlaced: true } }
+  })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.root', () => ({ value: '/proj' }))
   on('fs.exists', () => ({ value: true }))
@@ -76,6 +79,7 @@ test('a loop file is read: frontmatter, durations and defaults', () => {
     times: 3,
     until: undefined,
     forMs: undefined,
+    attention: undefined,
     agent: undefined,
     model: undefined,
     prompt: 'Find one failing test and fix it.',
@@ -142,4 +146,63 @@ test('an end time: until a clock time, or for a while after Start', () => {
   // Started at 18:00: 17:30 has passed, so it means tomorrow.
   expect(endTime({ until: '17:30' }, at(18, 0))).toBe(at(17, 30, 7))
   expect(endTime({}, at(9, 0))).toBeUndefined()
+})
+
+test('a started loop shows as a symbol above the prompt, and clicking it opens the pane', async ($, on) => {
+  const spawned: string[] = []
+  const opened: string[] = []
+  mock.clock(on)
+  project(on, spawned, opened)
+  await $.session.start({ cwd: '/proj', surface: 'terminal', isInteractive: true })
+  const BAND = {
+    plugin: 'loop-runner',
+    component: 'AbovePrompt',
+    surface: 'terminal',
+    props: {
+      hasSurvey: false,
+      isCollapsed: false,
+      isWorking: false,
+      maxRows: 10,
+      bodyColumns: 80,
+      scroll: { offset: 0, bodyRows: 10 },
+      view: {},
+    },
+  } as const
+
+  // Nothing started yet: no strip.
+  let band = await $.ui.mount(BAND)
+  expect(await band.find({ type: 'Text', text: 'Fix tests' })).toBeUndefined()
+  await band.unmount()
+
+  const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await pane.press({ key: 'start-fix-tests' })
+  await pane.unmount()
+
+  band = await $.ui.mount(BAND)
+  // The test kit's spawn gives no agent id, so this run fails.
+  expect(await band.find({ type: 'Text', text: '✗' })).toBeTruthy()
+  expect(await band.find({ type: 'Text', text: 'Fix tests' })).toBeTruthy()
+  opened.length = 0
+  await band.press({ key: 'strip-fix-tests' })
+  expect(opened).toEqual(['loops'])
+  await band.unmount()
+})
+
+test('a loop says when it needs you, and a run flags it in its report', () => {
+  const def = parseLoopFile(
+    'prs',
+    '/p.md',
+    '---\nattention: a pull request is waiting for my review\n---\nCheck my PRs.',
+  )
+  expect(def.attention).toBe('a pull request is waiting for my review')
+
+  expect(attentionIn('Checked 3 repos.\nNothing new.')).toBeUndefined()
+  expect(attentionIn('Checked.\nLOOP ATTENTION: #42 "Fix login" needs your review')).toBe(
+    '#42 "Fix login" needs your review',
+  )
+  // Markdown the agent may wrap it in is ignored, and two flags are joined.
+  expect(attentionIn('- **LOOP ATTENTION: #1 waiting**\nLOOP ATTENTION: #2 waiting')).toBe(
+    '#1 waiting · #2 waiting',
+  )
+  expect(attentionIn('LOOP ATTENTION:')).toBe('see its last report')
 })

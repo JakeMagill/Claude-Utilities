@@ -16,6 +16,8 @@ export type LoopDef = {
   until?: string
   /** How long after Start to stop, in milliseconds. */
   forMs?: number
+  /** In plain words, what a run should flag to you: "a pull request is waiting for my review". */
+  attention?: string
   agent?: string
   model?: string
   prompt: string
@@ -36,6 +38,8 @@ export type LoopRun = {
   /** When the next run starts, while `waiting`. */
   nextAt?: number
   lastReport?: string
+  /** What a run flagged for you, until you dismiss it. */
+  attention?: string
   note?: string
 }
 

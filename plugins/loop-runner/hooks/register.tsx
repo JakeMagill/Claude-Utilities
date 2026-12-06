@@ -10,15 +10,19 @@ const LOOP_DIR = '.claude/loops'
 const USER_LOOP_DIR = '~/.claude/loops'
 /** The line an agent ends its report with when there is nothing left to do. */
 const DONE_MARK = 'LOOP DONE'
+/** Columns of space between the pane's left edge and its text. */
+const PAD = 2
+/** A report line starting with this flags the loop for you: `LOOP ATTENTION: what`. */
+const ATTENTION_MARK = 'LOOP ATTENTION:'
 const DEFAULT_TIMES = 5
 
 // Change a tag when that value's fields change: it declines what an earlier
 // version stored, which outlives a reload.
 const loops = atom({ plugin: 'loop-runner', key: 'loops' } as const, [], {
-  shape: 'loops-2',
+  shape: 'loops-3',
 })
 const runs = atom({ plugin: 'loop-runner', key: 'runs' } as const, {}, {
-  shape: 'runs-1',
+  shape: 'runs-2',
 })
 
 const notice = atom({ plugin: 'loop-runner', key: 'notice' } as const, null)
@@ -49,6 +53,17 @@ export function parseDuration(text: string | undefined): number {
   const unit = (match[2] ?? 'm').toLowerCase()
 
   return Number(match[1]) * (unit === 's' ? 1_000 : unit === 'h' ? 3_600_000 : 60_000)
+}
+
+/** What a report flagged for the person: the text after `LOOP ATTENTION:`. */
+export function attentionIn(report: string): string | undefined {
+  const flagged = report
+    .split(/\r?\n/)
+    .map(line => line.trim().replace(/^[*_`>\-\s]+/, ''))
+    .filter(line => line.toUpperCase().startsWith(ATTENTION_MARK))
+    .map(line => line.slice(ATTENTION_MARK.length).trim().replace(/[*_`]+$/, '').trim())
+
+  return flagged.length > 0 ? flagged.join(' · ') || 'see its last report' : undefined
 }
 
 /** "17:30", "5pm" or "5:30pm" as hours and minutes on a 24-hour clock. */
@@ -118,6 +133,7 @@ export function parseLoopFile(
     times: Number.isFinite(times) && times > 0 ? times : DEFAULT_TIMES,
     until: parseClock(fields.until) ? fields.until : undefined,
     forMs: parseDuration(fields.for) || undefined,
+    attention: fields.attention || undefined,
     agent: fields.agent || undefined,
     model: fields.model || undefined,
     prompt: body.trim(),
@@ -205,6 +221,15 @@ function promptFor(def: LoopDef, run: LoopRun): string {
     `End with a short report of what you did. If there is nothing left to do, ` +
       `make the last line of your report exactly: ${DONE_MARK}`,
   ]
+  if (def.attention) {
+    lines.push(
+      '',
+      `The person wants to know when: ${def.attention}. ` +
+        `If this run finds that, add one line to your report: ` +
+        `${ATTENTION_MARK} <one short line saying what you found>. ` +
+        `Leave that line out when there is nothing for them.`,
+    )
+  }
 
   return lines.join('\n')
 }
@@ -250,6 +275,11 @@ async function startLoop($: Engine, loopId: string): Promise<string> {
   await spawnRun($, def, run)
 
   return `Started ${def.name}.`
+}
+
+/** Clears what a loop flagged, once you have seen it. */
+async function dismiss($: Engine, loopId: string) {
+  await setRun($, loopId, r => ({ ...r, attention: undefined }))
 }
 
 async function stopLoop($: Engine, loopId: string): Promise<string> {
@@ -373,23 +403,90 @@ export const register: Register = on => {
             arm($, run.loopId, nextAt, now)
           }
         }
+        const flagged = e.reason === 'answer' ? attentionIn(report) : undefined
         await setRun($, run.loopId, r => ({
           ...r,
           ...change,
           agentId: undefined,
           lastReport: report,
+          attention: flagged ?? r.attention,
         }))
+        if (flagged) {
+          const def = (await read($, loops)).find(one => one.id === run.loopId)
+          await $.ui.toast(`${def?.name ?? run.loopId} needs you: ${flagged}`)
+        }
       }
     }
 
     return next(e)
   })
 
+  // The strip: one symbol per started loop, in the band above the prompt.
+  // Hovering a symbol shows the loop's name; clicking one opens the pane.
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    if (e.props.hasSurvey) return next(e)
+    const list = await read($, loops)
+    const state = await read($, runs)
+    const started = list.filter(def => state[def.id])
+    if (started.length === 0) return next(e)
+    const { Box, Text, Button } = $.ui.resolve(e)
+    const open = async () => {
+      await $.ui.open({ id: PANE, title: TITLE })
+    }
+
+    return (
+      <Box flexDirection="row">
+        <Button key="strip-open" plain dimColor onPress={open}>
+          Loops
+        </Button>
+        {started.map(def => {
+          const run = state[def.id] as LoopRun
+          return (
+            <Box key={`strip-${def.id}`} marginLeft={1} hover={{ scope: `loop-${def.id}` }}>
+              <Button key={`strip-${def.id}`} plain label={def.name} onPress={open}>
+                <Text color={colorOf(run)}>{symbolOf(run)}</Text>
+              </Button>
+            </Box>
+          )
+        })}
+        {started.map(def => (
+          <Box
+            key={`strip-name-${def.id}`}
+            display="none"
+            marginLeft={2}
+            hover={{ scope: `loop-${def.id}`, display: 'flex' }}
+          >
+            <Text>{def.name}</Text>
+            <Text dimColor>
+              {`  ${(state[def.id] as LoopRun).attention ?? statusLine(state[def.id] as LoopRun)}`}
+            </Text>
+          </Box>
+        ))}
+      </Box>
+    )
+  })
+
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text, Button } = $.ui.resolve(e)
     const list = await read($, loops)
     const state = await read($, runs)
-    const width = Math.max(20, e.props.bodyColumns - 2)
+
+    // Minimized on the desktop app: just the symbols, as the strip shows them.
+    if (e.props.placement === 'widget') {
+      const started = list.filter(def => state[def.id])
+      return (
+        <Box flexDirection="row">
+          <Text dimColor>Loops </Text>
+          {started.length === 0 ? <Text dimColor>none running</Text> : null}
+          {started.map(def => (
+            <Text key={def.id} color={colorOf(state[def.id] as LoopRun)}>
+              {`${symbolOf(state[def.id] as LoopRun)} `}
+            </Text>
+          ))}
+        </Box>
+      )
+    }
+    const width = Math.max(20, e.props.bodyColumns - 2 - PAD)
     const cut = (text: string) =>
       text.length > width ? `${text.slice(0, width - 1)}…` : text
 
@@ -409,7 +506,7 @@ export const register: Register = on => {
       })
 
     return (
-      <Box flexDirection="column">
+      <Box flexDirection="column" paddingLeft={PAD}>
         <Box flexDirection="row">
           <Text dimColor>{cut(`From ${LOOP_DIR} and ${USER_LOOP_DIR}  `)}</Text>
           <Button key="refresh" onPress={rescan}>
@@ -444,6 +541,14 @@ export const register: Register = on => {
                 )}
               </Text>
               {run && <Text color={colorOf(run)}>{cut(statusLine(run))}</Text>}
+              {run?.attention && (
+                <Box flexDirection="row">
+                  <Text color="yellow" bold>{cut(`! ${run.attention}  `)}</Text>
+                  <Button key={`seen-${def.id}`} onPress={() => dismiss($, def.id)}>
+                    Got it
+                  </Button>
+                </Box>
+              )}
               {run?.lastReport && !isGoing && (
                 <Text dimColor>{cut(`last: ${run.lastReport.replace(/\s+/g, ' ')}`)}</Text>
               )}
@@ -506,12 +611,30 @@ function statusLine(run: LoopRun): string {
   }
 }
 
+/** A loop's state as one symbol: ! needs you, ● running, ◌ between runs, ✓ done, ✗ failed, ■ stopped. */
+function symbolOf(run: LoopRun): string {
+  if (run.attention) return '!'
+  switch (run.status) {
+    case 'running':
+      return '●'
+    case 'waiting':
+      return '◌'
+    case 'done':
+      return '✓'
+    case 'stopped':
+      return '■'
+    case 'failed':
+      return '✗'
+  }
+}
+
 function colorOf(run: LoopRun): string {
+  if (run.attention) return 'yellow'
   switch (run.status) {
     case 'running':
       return 'cyan'
     case 'waiting':
-      return 'yellow'
+      return 'blue'
     case 'done':
       return 'green'
     case 'stopped':

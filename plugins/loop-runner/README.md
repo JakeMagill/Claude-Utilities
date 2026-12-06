@@ -23,6 +23,7 @@ every: 5m        # wait between runs: 30s, 5m, 2h (a bare number means minutes).
 times: 10        # most runs before it stops by itself. Default: 5
 until: 17:30     # optional: stop at this time of day (17:30 or 5:30pm); tomorrow if already past
 for: 2h          # optional: stop this long after you press Start
+attention: a test is still failing after the fix   # optional: when to flag it to you
 agent: general-purpose   # optional: which agent type runs it
 model: sonnet            # optional: which model
 ---
@@ -33,7 +34,43 @@ Everything below the frontmatter is the prompt. Each run is also told which run 
 
 A loop stops at whichever comes first: its `times`, its `until` or `for`, or `LOOP DONE`. At the end time a run that is already going finishes normally, and no new run starts after it.
 
+## Getting flagged
+
+Give a loop an `attention` line saying, in plain words, what you want to hear about. Each run is told to add a line `LOOP ATTENTION: <what it found>` to its report when it finds that. The loop then:
+
+- shows `!` in the strip and a toast with what was found,
+- keeps running on its schedule,
+- keeps the `!` until you press **Got it** in the pane (or start the loop again).
+
+For example, `~/.claude/loops/pr-reviews.md`:
+
+```markdown
+---
+name: PR reviews
+every: 15m
+times: 40
+until: 18:00
+attention: a pull request is waiting for my review
+---
+Use `gh search prs --review-requested=@me --state=open` to list pull requests waiting for my review.
+Report each one's number, title and repository. Say which ones are new since the previous report.
+```
+
 ## Using it
+
+Once a loop has started, a small strip above the prompt shows one symbol per loop, so you can close the pane and still keep an eye on them:
+
+| Symbol | Meaning |
+| --- | --- |
+| `●` | Running |
+| `◌` | Waiting for its next run |
+| `✓` | Done |
+| `!` | Needs attention: a run found what its `attention` line describes |
+| `✗` | A run failed |
+| `■` | Stopped |
+
+Hover a symbol to see the loop's name and status, and click it (or `Loops`) to open the pane again. On the desktop app, a minimized Loops pane shows the same symbols.
+
 
 | | |
 | --- | --- |
